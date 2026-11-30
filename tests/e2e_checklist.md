@@ -15,7 +15,7 @@ Mark each line `PASS` or `FAIL`. Every `FAIL` gets a note and an owner for the f
 |------|--------|-----------------|--------|
 |      |        |                 |        |
 
-Demo accounts (password from `DEMO_PASSWORD`): `claimant1@demo.in` … `claimant30@demo.in`,
+Demo accounts (passwords from `CLAIMANT_PASSWORD`, `ASSESSOR_PASSWORD`, `INSURER_PASSWORD`, or `DEMO_PASSWORD`): `claimant1@demo.in` … `claimant30@demo.in`,
 `assessor1@demo.in`, `insurer1@demo.in`. Claimants 1–16 have recent approved claims.
 See the README for what each claimant's demo data shows.
 
@@ -27,10 +27,11 @@ See the README for what each claimant's demo data shows.
 |---|-------|--------|------------------|
 | 0.1 | Seed script runs on an empty `claimproof_v2` database with no errors and prints users, policies and claims created | | |
 | 0.2 | Running it again on a fresh database gives the same summary | | |
-| 0.3 | 32 users (claimant1–30, assessor1, insurer1), 30 policies, 48 claims; no line marked CHECK | | |
+| 0.3 | 32 users (claimant1–30, assessor1, insurer1), 30 policies, 52 claims; no line marked CHECK | | |
 | 0.4 | Claimants 1–8: current claim `under_review`; 9–16: `assessed`; payout shows −5% / −10% / −20% | | |
 | 0.5 | claimant17, AI-generated `AI_SD_001`: high risk, fraud flag, ends `under_review` | | |
 | 0.6 | claimant18, copy-move `CM_P_005`: medium or high, ends `assessed` | | |
+| 0.6a | claimants 25–28 (ELA `IN_P_007`, noise `IN_P_012`, copy-move `CM_P_004`, JPEG `SP_P_029__D_004`): each ends `assessed`; the photo viewer shows ELA 0.85, noise 0.83, copy-move 0.97 and JPEG 0.26 (all above what real photos usually get) | | |
 | 0.7 | claimant19 `awaiting_assessment`; claimant20 `more_info_requested`; claimant21 `decided` (further review); claimant22 `settled` | | |
 | 0.8 | claimant23, claim outside policy dates was refused with 400 and not created | | |
 

@@ -144,7 +144,7 @@ Check that it builds:
 
 ```powershell
 npm run build          # should end with "built in ..."
-npm run lint           # 0 errors expected (3 old warnings are known)
+npm run lint           # 0 errors and 0 warnings expected
 ```
 
 ---
@@ -163,7 +163,12 @@ notepad backend\.env
 |---|---|---|
 | `DATABASE_URL` | `postgresql+psycopg2://postgres:YOUR_PASSWORD@localhost:5432/claimproof_v2` | Which database to use (see section 6) |
 | `TOKEN_SECRET` | 64 random hex characters | Signs the sign-in tokens. Changing it signs everyone out. |
-| `DEMO_PASSWORD` | anything you choose | Password for every seeded demo account |
+| `CLAIMANT_PASSWORD` | anything you choose | Password for the 30 seeded claimants |
+| `ASSESSOR_PASSWORD` | anything you choose | Password for `assessor1@demo.in` |
+| `INSURER_PASSWORD` | anything you choose | Password for `insurer1@demo.in` |
+| `DEMO_PASSWORD` | anything you choose | Used for any role above that isn't set |
+
+These are only read by the seed script. To change them later, re-seed with `--reset`.
 
 Never commit `backend/.env`; it is in `.gitignore`.
 
@@ -194,10 +199,10 @@ The dataset is **not** in Git; it is in the team's shared Google Drive folder.
 With the venv active, from `claim-checker`:
 
 ```powershell
-python -c "import sys; sys.path[:0]=['scripts']; import seed_demo as s; need=s.LOW_PHOTOS+s.MEDIUM_PHOTOS+[s.PHOTO_AI,s.PHOTO_AI_2,s.PHOTO_COPY_MOVE]; miss=[p for p in need if not (s.IMAGES/p).exists()]; print(len(need)-len(miss),'of',len(need),'demo photos found'); print(*miss, sep='\n')"
+python -c "import sys; sys.path[:0]=['scripts']; import seed_demo as s; need=s.DEMO_PHOTOS; miss=[p for p in need if not (s.IMAGES/p).exists()]; print(len(need)-len(miss),'of',len(need),'demo photos found'); print(*miss, sep='\n')"
 ```
 
-It prints `49 of 49 demo photos found` when everything is there, otherwise the list of missing files.
+It prints `53 of 53 demo photos found` when everything is there, otherwise the list of missing files.
 (It reads `backend/.env`, so do section 4.1 first.)
 
 The seed needs:
@@ -206,7 +211,8 @@ The seed needs:
 |---|---|
 | `data/images/genuine/` | `P_001.jpg` to `P_048.jpg` (46 of them are used) |
 | `data/images/ai/` | `AI_SD_001.jpg`, `AI_SD_002.jpg` |
-| `data/images/Scripted_edits/` | `CM_P_005.jpg` |
+| `data/images/Scripted_edits/` | `CM_P_005.jpg`, `CM_P_004.jpg`, `SP_P_029__D_004.jpg` |
+| `data/images/ai_inpaint/` | `IN_P_007.jpg`, `IN_P_012.jpg` |
 | `data/images/scores.csv` | Saved scores; only used to explain the expected risk, not required to run |
 
 ### Case 1: you have the dataset
@@ -230,7 +236,7 @@ You still have three options:
 
 - **Mode A (mock mode)** shows every page with sample data and needs no photos.
 - **Mode B (tests)** needs no photos.
-- **Use your own photos** for a real backend: put any 49 *different* JPEG files at the paths the
+- **Use your own photos** for a real backend: put any 53 *different* JPEG files at the paths the
   check in 5.1 lists (for example, car photos renamed to `P_001.jpg` and so on). The seed will run,
   but the risk levels will come from your photos, so some lines of its summary will be marked
   `CHECK` (for example, the "AI photo" claim may come out low risk). The photos must all be
@@ -371,7 +377,8 @@ python scripts\seed_demo.py --reset    # anything already there is deleted first
 
 ### Demo accounts
 
-All use the password in `DEMO_PASSWORD`.
+Each role has its own password in `backend/.env`: `CLAIMANT_PASSWORD`, `ASSESSOR_PASSWORD` and
+`INSURER_PASSWORD`. A role without one uses `DEMO_PASSWORD`.
 
 | Email | Role | What it shows |
 |---|---|---|
@@ -384,7 +391,11 @@ All use the password in `DEMO_PASSWORD`.
 | `claimant21@demo.in` | claimant | Decided: further review |
 | `claimant22@demo.in` | claimant | Approved and settled |
 | `claimant23@demo.in` | claimant | Policy ended 31 Oct 2026; a later claim is refused |
-| `claimant24` … `claimant30@demo.in` | claimant | No claims: use them to submit a claim live |
+| `claimant25@demo.in` | claimant | ELA example (`IN_P_007`, AI-inpainted): ELA score high, overall risk low; assessed |
+| `claimant26@demo.in` | claimant | Noise example (`IN_P_012`, AI-inpainted): noise score high, overall risk low; assessed |
+| `claimant27@demo.in` | claimant | Copy-move example (`CM_P_004`): copy-move score 0.97, medium risk; assessed |
+| `claimant28@demo.in` | claimant | JPEG example (`SP_P_029__D_004`, spliced): JPEG score above real photos, overall risk low; assessed |
+| `claimant24@demo.in`, `claimant29`, `claimant30` | claimant | No claims: use them to submit a claim live |
 | `assessor1@demo.in` | assessor | Suresh Babu; every claim is assigned to him |
 | `insurer1@demo.in` | insurer | Priya Menon |
 

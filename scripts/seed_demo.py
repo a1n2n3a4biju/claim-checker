@@ -1,20 +1,18 @@
-"""Build the ClaimProof v2 demo on an empty claimproof_v2 database.
+"""Build the ClaimProof v2 demo on an empty claimproof_v2 database (owner: M2).
 
     python scripts/seed_demo.py           # empty database only
     python scripts/seed_demo.py --reset   # drop every v2 table first, then seed
 
 Run it with the backend's Python environment (it runs the real photo checks,
 so PyTorch and the AI detector weights must be installed). It reads
-backend/.env: DATABASE_URL, TOKEN_SECRET and DEMO_PASSWORD.
+backend/.env: DATABASE_URL, TOKEN_SECRET and the demo passwords.
 
-Demo accounts: claimant1..30@demo.in, assessor1@demo.in, insurer1@demo.in,
-all with DEMO_PASSWORD. Claimants 1-16 have recent approved claims, so the
+Demo accounts: claimant1..30@demo.in, assessor1@demo.in, insurer1@demo.in.
+Each role has its own password: CLAIMANT_PASSWORD, ASSESSOR_PASSWORD and
+INSURER_PASSWORD; a role without one uses DEMO_PASSWORD. Claimants 1-16 have recent approved claims, so the
 insurer sees a claim-history deduction on their current claim.
-
-Everything goes through M3's real functions (app.workflow and app.auth): the
-claim checks, the photo checks, routing and the status engine. Nothing writes
-a status straight into the tables, so the demo also tests the workflow.
 """
+
 import argparse
 import os
 import sys
@@ -31,19 +29,14 @@ from sqlalchemy import text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 
 from app import models, photo_checks, workflow  # noqa: E402
-from app.auth import hash_password  # noqa: E402
+from app.auth import ROLES, hash_password  # noqa: E402
 from app.database import DATABASE_URL, Base, SessionLocal, engine  # noqa: E402
 
 # ---------------------------------------------------------------- accounts
 
-CLAIMANT_NAMES = [
-    "Ravi Kumar", "Meena Iyer", "Arjun Reddy", "Lakshmi Narayanan", "Karthik Raja",
-    "Divya Shankar", "Vignesh Murali", "Anitha Raman", "Prakash Rao", "Sangeetha Pillai",
-    "Rahul Menon", "Deepa Krishnan", "Senthil Kumar", "Nandini Gopal", "Manoj Varma",
-    "Revathi Sundar", "Ashok Natarajan", "Kavitha Ramesh", "Ganesh Iyer", "Preethi Balaji",
-    "Harish Chandran", "Swathi Mohan", "Bala Subramanian", "Janani Venkat", "Mohan Das",
-    "Pooja Hegde", "Sathish Kannan", "Uma Maheswari", "Vinod Nair", "Yamuna Devi",
-]
+# Each claimant's name matches the start of their email (Claimant7 = claimant7@demo.in),
+# so a claim seen on the assessor or insurer pages can be traced back to its account.
+CLAIMANT_NAMES = [f"Claimant{i}" for i in range(1, 31)]
 USERS = ([(f"claimant{i}@demo.in", name, "claimant") for i, name in enumerate(CLAIMANT_NAMES, 1)]
          + [("assessor1@demo.in", "Suresh Babu", "assessor"),
             ("insurer1@demo.in", "Priya Menon", "insurer")])
@@ -92,6 +85,21 @@ MEDIUM_PHOTOS = [f"genuine/{n}.jpg" for n in "P_017 P_027 P_042 P_014 P_020 P_04
 PHOTO_AI = "ai/AI_SD_001.jpg"
 PHOTO_AI_2 = "ai/AI_SD_002.jpg"
 PHOTO_COPY_MOVE = "Scripted_edits/CM_P_005.jpg"
+
+# One photo per photo check, to show in the demo that each check can spot something.
+# (claimant, photo, check it shows, expected overall risk); each scores above real photos on that check. The overall risk
+# can stay low: the fusion model mostly trusts the AI detectors and copy-move, so open the
+# photo viewer and point at that check's own score.
+DETECTOR_PHOTOS = [
+    (25, "ai_inpaint/IN_P_007.jpg", "ELA", "low"),                     # ELA 0.85 (real photos up to 0.84)
+    (26, "ai_inpaint/IN_P_012.jpg", "noise", "low"),                   # noise 0.83 (real photos 95%: 0.69)
+    (27, "Scripted_edits/CM_P_004.jpg", "copy-move", "medium or high"),  # copy-move 0.97
+    (28, "Scripted_edits/SP_P_029__D_004.jpg", "JPEG", "low or medium"),  # JPEG 0.26 (real photos 95%: 0.12)
+]
+
+# Every dataset photo the seed uses (docs/SETUP_GUIDE.md 5.1 checks these exist)
+DEMO_PHOTOS = (LOW_PHOTOS + MEDIUM_PHOTOS + [PHOTO_AI, PHOTO_AI_2, PHOTO_COPY_MOVE]
+               + [p for _, p, _, _ in DETECTOR_PHOTOS])
 
 # Claim history: claimants 1-10 have one recent approved claim, 11-14 two, 15-16 four
 HISTORY_COUNT = {**{i: 1 for i in range(1, 11)}, **{i: 2 for i in range(11, 15)}, 15: 4, 16: 4}
@@ -153,9 +161,13 @@ def main():
     parser.add_argument("--reset", action="store_true", help="drop all v2 tables first (deletes all data)")
     args = parser.parse_args()
 
-    demo_password = os.getenv("DEMO_PASSWORD")
-    if not demo_password:
-        sys.exit("DEMO_PASSWORD is not set in backend/.env")
+    # One password per role: CLAIMANT_PASSWORD, ASSESSOR_PASSWORD, INSURER_PASSWORD.
+    # A role without its own setting uses DEMO_PASSWORD.
+    role_password = {role: os.getenv(f"{role.upper()}_PASSWORD") or os.getenv("DEMO_PASSWORD")
+                     for role in ROLES}
+    missing = [f"{role.upper()}_PASSWORD" for role, pw in role_password.items() if not pw]
+    if missing:
+        sys.exit(f"Set {', '.join(missing)} (or DEMO_PASSWORD for all of them) in backend/.env")
 
     create_database_if_missing()
     if args.reset:
@@ -170,11 +182,11 @@ def main():
     print("Loading photo checks (this can take a minute) ...")
     photo_checks.load()
 
-    # 1. Users (one bcrypt hash, reused: hashing 32 times would only slow the seed down)
-    pw_hash = hash_password(demo_password)
+    # 1. Users (one bcrypt hash per role, reused: hashing 32 times would only slow the seed down)
+    role_hash = {role: hash_password(pw) for role, pw in role_password.items()}
     users = {}
     for email, name, role in USERS:
-        users[email] = models.User(email=email, name=name, role=role, password_hash=pw_hash)
+        users[email] = models.User(email=email, name=name, role=role, password_hash=role_hash[role])
         db.add(users[email])
     db.commit()
     claimant = {i: users[f"claimant{i}@demo.in"] for i in range(1, 31)}
@@ -235,7 +247,7 @@ def main():
         created.append(c)
         expected.append((f"claimant{i}, {HISTORY_COUNT[i]} past approved", "low" if i <= 11 else "medium", want))
 
-    # 5. Other journeys (claimants 17-23, no claim history). Claimants 24-30 start empty.
+    # 5. Other journeys (claimants 17-23, no claim history). Claimants 24 and 29-30 start empty.
     print("Creating the other demo claims ...")
     c, r = new_claim(db, claimant[17], vehicles[17], 4, date(2026, 11, 15), PHOTO_AI, REPAIRS[4])
     quote(db, c, r)
@@ -274,6 +286,13 @@ def main():
     db.commit()
     created.append(c); expected.append(("claimant22, settled", "medium", "settled"))
 
+    # 6. One claim per photo check (claimants 25-28), assessed so the insurer can open them
+    print("Creating one claim per photo check ...")
+    for k, (i, photo_rel, check, want_risk) in enumerate(DETECTOR_PHOTOS):
+        c, r = new_claim(db, claimant[i], vehicles[i], 5 + k, date(2026, 11, 6 + 2 * k), photo_rel)
+        quote(db, c, r)
+        created.append(c); expected.append((f"claimant{i}, {check} example", want_risk, "assessed"))
+
     # claimant 23: incident after the policy ended -> refused with 400, not created
     try:
         workflow.create_claim(db, claimant[23], dict(
@@ -302,7 +321,10 @@ def main():
               f"fraud {'yes' if claim.fraud_flag else 'no ':<3} {pay}  status {claim.status}"
               f"{'' if ok_status else '   <-- CHECK status'}{'' if ok_risk else '   <-- CHECK risk'}")
     print(f"    claimant23, outside policy dates: {refused}")
-    print("\nSign in as claimant1-30, assessor1 or insurer1 @demo.in with the password in DEMO_PASSWORD.")
+    print("\nSign in as claimant1-30, assessor1 or insurer1 @demo.in. Passwords (from backend/.env):")
+    for role in ROLES:
+        setting = f"{role.upper()}_PASSWORD" if os.getenv(f"{role.upper()}_PASSWORD") else "DEMO_PASSWORD"
+        print(f"    {role:<9} {setting}")
     print("Claimants 1-16 have recent approved claims, so their current claim shows a history deduction.")
     if problems:
         print(f"WARNING: {problems} result(s) differ from the plan; see the lines marked CHECK. "

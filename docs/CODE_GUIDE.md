@@ -242,7 +242,8 @@ too.
 
 **Steps in `main()`:**
 
-1. Read `DEMO_PASSWORD`. Create the PostgreSQL database if missing (`create_database_if_missing`
+1. Read one password per role (`CLAIMANT_PASSWORD`, `ASSESSOR_PASSWORD`, `INSURER_PASSWORD`,
+   each falling back to `DEMO_PASSWORD`; stop if a role has none). Create the PostgreSQL database if missing (`create_database_if_missing`
    connects to the built-in `postgres` database and runs `CREATE DATABASE`).
 2. With `--reset`, drop the nine v2 tables; then create them. Stop if users already exist, so the
    demo is never added twice by accident.
@@ -268,7 +269,8 @@ too.
 **Why each photo is used once.** The same file uploaded twice has the same SHA-256 hash and is
 flagged as a duplicate, which would add a reason and could change the result. So the photos are
 split into `LOW_PHOTOS` (38 genuine photos the saved scores rate low), `MEDIUM_PHOTOS` (8 that rate
-medium) and three fakes (`AI_SD_001`, `AI_SD_002`, `CM_P_005`).
+medium), three fakes (`AI_SD_001`, `AI_SD_002`, `CM_P_005`) and `DETECTOR_PHOTOS`, one photo per
+photo check (ELA, noise, copy-move, JPEG) for claimants 25–28. `DEMO_PHOTOS` lists all of them.
 
 ---
 
@@ -280,7 +282,7 @@ medium) and three fakes (`AI_SD_001`, `AI_SD_002`, `CM_P_005`).
 |---|---|
 | `src/api/client.js` | The axios instance: adds the token to every request, turns every error into an `ApiError(status, detail)`, and on a 401 clears the token and signs the user out |
 | `src/api/index.js` | One small function per endpoint. Pages never call axios directly, so a contract change touches only this file. Each function goes to the mock instead when `VITE_USE_MOCK=true`. |
-| `src/auth/` | `AuthContext` keeps the signed-in user; `storage.js` keeps the token in `sessionStorage` |
+| `src/auth/` | `AuthContext.jsx` (`AuthProvider`) keeps the signed-in user; `useAuth.js` has `useAuth()` and `HOME`; `storage.js` keeps the token in `sessionStorage` |
 | `src/components/` | Pieces shared by several pages |
 | `src/pages/` | One folder per role |
 | `src/mocks/mockServer.js` | A complete stand-in backend |
@@ -394,7 +396,8 @@ The viewer shows heatmaps, so it is only used on assessor and insurer pages.
   both passwords match), then shows the backend's 400/422 messages next to the right field.
 - **`pages/Login.jsx`**: sign-in, a link to sign-up, and the list of demo accounts.
 - **`pages/claimant/`**: `MyClaims` (list), `SubmitClaim` (details, then photos with an upload progress
-  bar), `ClaimDetails` (timeline, decision shown as "Approved", "Rejected" or "Needs further review",
+  bar), `ClaimDetails` (timeline, decision shown as a coloured banner: green tick "Approved", red cross "Not approved" or amber
+  hourglass "Needs further review",
   and the reply form when more information is asked for), `Dashboard` (policies).
 - **`pages/assessor/`**: `AssignedClaims` and `AssessorClaim` with `QuotationForm`. The form picks items
   from the price list, lets you edit them, and adds up the total as you type (the backend
