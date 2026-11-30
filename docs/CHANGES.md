@@ -60,7 +60,7 @@ The first pass added only the files the document gives to M2:
 | `backend/app/workflow.py` (new) | The status engine: allows only the agreed moves (otherwise 409), checks who may make each move (otherwise 403), and records every move in `status_history`. Also all the actions: create claim, upload photos, run checks and route, quotation, review, info request, reply, decision, settle. |
 | `backend/app/photo_checks.py` (new) | The v1 photo checks and fusion, moved out of `main.py` unchanged. |
 | `backend/app/main.py` | Rewritten: every endpoint in the contract, with separate response shapes for claimants (no risk data) and staff. |
-| `backend/.env.example` | `DATABASE_URL` (now `claimproof_v2`), `TOKEN_SECRET`, `DEMO_PASSWORD`. |
+| `backend/.env.example` | `DATABASE_URL` (now `claimproof_v2`), `TOKEN_SECRET`, `DEMO_PASSWORD`, and one password per role. |
 | `requirements.txt` | Added `bcrypt` (password hashing) and `httpx` (needed by FastAPI's test client). |
 
 ### Demo data (M2's part)
@@ -71,7 +71,11 @@ database if it's missing. (Its demo accounts were changed in step 6.)
 
 ### Frontend (M1's part)
 
-The v1 pages were replaced by one React app with role-based pages:
+The v1 pages and components were replaced by one React app with role-based pages. The 10 v1 files
+removed in this step (`api/claims.js`, `mocks/mockData.js`, `RequireReviewer.jsx`, `SignInDialog.jsx`,
+`ReviewPanel.jsx`, `NewClaim.jsx`, `Submitted.jsx`, `Track.jsx`, `ClaimsList.jsx`, `Results.jsx`) are
+listed with their replacements under [Deleted (11)](#deleted-11); the 11th, `EvidenceViewer.jsx`,
+was removed in step 6.
 
 | Role | Pages |
 |---|---|
@@ -199,14 +203,19 @@ Used on the assessor and insurer pages only. No backend change.
 
 `scripts/seed_demo.py` was rewritten:
 
-- **Accounts:** `claimant1` to `claimant30@demo.in`, `assessor1@demo.in` (Suresh Babu) and
-  `insurer1@demo.in` (Priya Menon), all with `DEMO_PASSWORD`.
+- **Accounts:** `claimant1` to `claimant30@demo.in`, named `Claimant1` to `Claimant30` to match
+  their emails (so a claim on the insurer page can be traced back to its account), `assessor1@demo.in` (Suresh Babu) and
+  `insurer1@demo.in` (Priya Menon). Each role has its own password (`CLAIMANT_PASSWORD`,
+  `ASSESSOR_PASSWORD`, `INSURER_PASSWORD`, falling back to `DEMO_PASSWORD`).
 - **Policies:** one policy and one vehicle per claimant.
 - **Claim history:** claimants 1–16 have earlier approved and settled claims (1–10: one, 11–14: two,
   15–16: four), so their current claims show 5%, 10% and 20% deductions.
 - **Other cases:** AI photo (17), copy-move edit (18), awaiting assessment (19), more information
   requested (20), further review (21), settled (22), claim refused because the policy had ended (23).
-  Claimants 24–30 have no claims, for live demos.
+- **One example per photo check (25–28):** ELA (`IN_P_007`), noise (`IN_P_012`), copy-move
+  (`CM_P_004`) and JPEG (`SP_P_029__D_004`), all assessed. Each photo scores above real photos on its own check,
+  but the overall risk can stay low because the fusion model mostly trusts the AI detectors and copy-move.
+  Claimants 24, 29 and 30 have no claims, for live demos.
 - **Photos:** each photo is used only once, because the same photo uploaded twice is flagged as a
   duplicate.
 - At the end, a summary shows each claim's risk, status, payout and history percentage, and marks
@@ -237,6 +246,21 @@ changed to the same accounts.
 
 ---
 
+## Step 8: lint warnings
+
+`npm run lint` showed three warnings in the v2 code. All three are fixed; lint now reports 0 warnings.
+
+| Warning | File | Fix |
+|---|---|---|
+| `only-export-components` (twice) | `frontend/src/auth/AuthContext.jsx` | `HOME`, `useAuth()` and the context object moved to the new `frontend/src/auth/useAuth.js`, so `AuthContext.jsx` exports only `AuthProvider`. The imports in `App.jsx`, `RequireRole.jsx`, `Landing.jsx`, `Login.jsx` and `Register.jsx` now point to `auth/useAuth`. |
+| `set-state-in-effect` | `frontend/src/utils/useLoad.js` | The effect no longer sets state straight away; it only sets it when the answer arrives, and ignores an answer for a page you've already left. When the id changes, the hook goes back to "loading" during render, so the previous claim is never shown under the new id. `reload` and `setData` work as before. |
+
+Warnings from `Track.jsx`, `ClaimsList.jsx` and `Results.jsx` mean the v1 files listed under
+[Deleted](#deleted-11) are still in that copy of the project. Copying files over doesn't remove old
+ones; delete the 11 files by hand.
+
+---
+
 ## Every file compared with the starting point
 
 The starting point is the team repository's `main` branch at commit **`043e7b7`** (26 Nov 2026,
@@ -246,7 +270,7 @@ line endings).
 
 | | Files |
 |---|---|
-| Added | 36 |
+| Added | 37 |
 | Changed | 15 |
 | Deleted | 11 |
 | Unchanged | 99 |
@@ -254,7 +278,7 @@ line endings).
 Not included: files Git ignores, such as `backend/.env`, `frontend/.env`, `frontend/.env.local`,
 `venv/`, `node_modules/`, `weights/`, `data/images/`, `backend/uploads/` and `backend/results/`.
 
-### Added (36)
+### Added (37)
 
 **Backend (4)**
 
@@ -284,14 +308,15 @@ Not included: files Git ignores, such as `backend/.env`, `frontend/.env`, `front
 | `docs/CHANGES.md` | 7 | This file |
 | `docs/CODE_GUIDE.md` | 7 | How the new code works |
 
-**Frontend: data and sign-in (4)**
+**Frontend: data and sign-in (5)**
 
 | File | Step | What it does |
 |---|---|---|
 | `frontend/src/api/client.js` | 2 | axios set-up: adds the token to every request, turns errors into readable messages, signs the user out on a 401; `assetUrl` for photos and heatmaps |
 | `frontend/src/api/index.js` | 2, 4, 6 | One function per endpoint; switches to the mock in mock mode; strips risk fields from claimant responses |
 | `frontend/src/mocks/mockServer.js` | 2, 4, 6 | A complete stand-in backend for `VITE_USE_MOCK=true`, with the same accounts, rules and payout formula |
-| `frontend/src/utils/useLoad.js` | 2 | Hook that loads a page's data and gives `data`, `error`, `loading`, `reload`, `setData` |
+| `frontend/src/auth/useAuth.js` | 8 | `useAuth()`, the `HOME` page per role and the context object, moved out of `AuthContext.jsx` |
+| `frontend/src/utils/useLoad.js` | 2, 8 | Hook that loads a page's data and gives `data`, `error`, `loading`, `reload`, `setData` |
 
 **Frontend: shared components (5)**
 
@@ -318,7 +343,7 @@ Not included: files Git ignores, such as `backend/.env`, `frontend/.env`, `front
 | `frontend/src/pages/Register.jsx` | 4 | Anyone | "Create an account" form |
 | `frontend/src/pages/claimant/MyClaims.jsx` | 2 | Claimant | List of their claims with friendly status labels |
 | `frontend/src/pages/claimant/SubmitClaim.jsx` | 2 | Claimant | Claim form (vehicle, date, time, place, severity, description), then photo upload with a progress bar |
-| `frontend/src/pages/claimant/ClaimDetails.jsx` | 2, 6 | Claimant | One claim: timeline, decision ("Needs further review" etc.), reply form when more information is asked for |
+| `frontend/src/pages/claimant/ClaimDetails.jsx` | 2, 6 | Claimant | One claim: timeline, decision banner (green tick Approved, red cross Not approved, amber hourglass Needs further review), reply form when more information is asked for |
 | `frontend/src/pages/claimant/Dashboard.jsx` | 2 | Claimant | "My policies": policies and vehicles |
 | `frontend/src/pages/assessor/AssignedClaims.jsx` | 2 | Assessor | Claims assigned to them |
 | `frontend/src/pages/assessor/AssessorClaim.jsx` | 2, 6 | Assessor | One claim with risk, photos (zoom viewer), previous claims and the quotation form |
@@ -333,7 +358,7 @@ Not included: files Git ignores, such as `backend/.env`, `frontend/.env`, `front
 |---|---|---|---|
 | `README.md` | 2, 6, 7 | v1 project README | New v2 sections at the top (roles, status flow, setup, demo accounts, tests, file owners, links to these docs); the v1 sections are kept below |
 | `requirements.txt` | 2 | v1 packages | `bcrypt` and `httpx` added. The file is still saved as UTF-16, as before |
-| `backend/.env.example` | 2 | `DATABASE_URL` (database `claim_checker`), `REVIEWER_NAMES`, `REVIEWER_PASSWORD`, `TOKEN_SECRET` | `DATABASE_URL` (database `claimproof_v2`), `TOKEN_SECRET`, `DEMO_PASSWORD`, with comments |
+| `backend/.env.example` | 2 | `DATABASE_URL` (database `claim_checker`), `REVIEWER_NAMES`, `REVIEWER_PASSWORD`, `TOKEN_SECRET` | `DATABASE_URL` (database `claimproof_v2`), `TOKEN_SECRET`, `DEMO_PASSWORD`, `CLAIMANT_PASSWORD`, `ASSESSOR_PASSWORD`, `INSURER_PASSWORD`, with comments |
 | `backend/app/database.py` | 2 | Read `.env` from the folder the program was started in | Always reads `backend/.env`; also works with SQLite (for the tests) |
 | `backend/app/models.py` | 2, 6 | 4 tables: `claims` (name, date, description, tracking code), `images`, `analysis_results`, `verdicts` | 9 tables: `users`, `policies`, `vehicles`, `claims`, `images`, `analysis_results`, `quotations`, `quotation_items`, `status_history`. `verdicts` is gone: the decision is stored on the claim |
 | `backend/app/main.py` | 2, 4, 6 | Reviewer sign-in by name, tracking codes, `/claims`, `/claims/{id}/analyze`, `/results`, `PATCH /decision`, `/review-queue`, and the photo-check code | Rewritten: all v2 endpoints, separate claimant and staff responses, payout breakdown; photo checks moved to `photo_checks.py` |
@@ -342,14 +367,17 @@ Not included: files Git ignores, such as `backend/.env`, `frontend/.env`, `front
 | `frontend/package.json` | 6 | – | `react-zoom-pan-pinch` 3.7.0 added (nothing else changed) |
 | `frontend/package-lock.json` | 6 | – | Updated by `npm install` for that package |
 | `frontend/src/App.jsx` | 2, 4 | Public routes `/claims/new`, `/submitted/:id`, `/track`; reviewer routes `/claims`, `/claims/:id` | Role-based header menus; routes for the home page, sign-up, sign-in and each role's pages, each protected by `RequireRole` |
-| `frontend/src/auth/AuthContext.jsx` | 2, 4 | Reviewer name + shared password | Users with roles; sign-in, sign-up, sign-out; restores the user with `GET /me` after a refresh; reacts to a 401 |
+| `frontend/src/auth/AuthContext.jsx` | 2, 4, 8 | Reviewer name + shared password | Users with roles; sign-in, sign-up, sign-out; restores the user with `GET /me` after a refresh; reacts to a 401 |
 | `frontend/src/auth/storage.js` | 2 | Saved the whole reviewer session (name, token, expiry) | Saves only the token; every storage access is protected against blocked storage |
 | `frontend/src/pages/Landing.jsx` | 4, 5 | v1 home page: submit a claim, or check its status with a tracking code | Same page and drawing, with "Create a new account" and "Sign in" cards, a "Welcome back" box when signed in, and step 1's wording updated |
 | `frontend/src/utils/risk.js` | 2 | Thresholds plus `claimStatus()` (v1's "Fast processing" / "Escalated to fraud team" text) | Thresholds only; `claimStatus()` removed because v2 uses real statuses |
 
 ### Deleted (11)
 
-All were v1 frontend files, replaced by the v2 files above.
+All were v1 frontend files, deleted on purpose. They were built for v1's setup (one reviewer
+signing in with a shared password, claims followed with a tracking code, and the v1 endpoints such as
+`/claims/{id}/analyze` and `/review-queue`), so they don't work with v2's user accounts, three roles
+and new endpoints. Each one was replaced by a v2 file.
 
 | File | What it was | Replaced by |
 |---|---|---|
@@ -364,6 +392,22 @@ All were v1 frontend files, replaced by the v2 files above.
 | `frontend/src/pages/Track.jsx` | Look up a claim by tracking code | `pages/claimant/MyClaims.jsx` and `ClaimDetails.jsx` (claimants now sign in) |
 | `frontend/src/pages/ClaimsList.jsx` | Reviewer's claim list | `pages/insurer/ClaimsQueue.jsx` and `pages/assessor/AssignedClaims.jsx` |
 | `frontend/src/pages/Results.jsx` | Reviewer's claim results page | `pages/insurer/InsurerClaim.jsx` and `pages/assessor/AssessorClaim.jsx` |
+
+**Getting a deleted file back** (for reference, or to reuse part of it):
+
+- **`EvidenceViewer.jsx`** is still in the local commit `ecfa0b2` ("first commit"), because it was
+  deleted after that commit. From the `claim-checker` folder:
+  ```powershell
+  git checkout HEAD -- frontend/src/components/EvidenceViewer.jsx
+  ```
+  That is the step-2 version, which already works with the v2 API.
+- **The other 10** were deleted before the local commit, so they are only in the team repository on
+  GitHub, at commit `043e7b7` on `main`. Open them there, or from a clone of the team repository:
+  ```powershell
+  git show 043e7b7:frontend/src/components/ReviewPanel.jsx
+  ```
+  These are the v1 versions. They import `api/claims.js` (also deleted) and call v1 endpoints that the
+  v2 backend no longer has, so they won't work in v2 without being rewritten.
 
 ### Unchanged (99)
 
@@ -395,7 +439,7 @@ These are exactly as they were at the starting point.
 | `python tests/test_backend.py` (SQLite, stand-in photo checks) | ALL PASSED, 77 checks |
 | Seed dry run on SQLite with the saved scores from `scores.csv` | Matches the plan: 32 users, 30 policies, 48 claims, −5% / −10% / −20% payouts |
 | `npm run build` | Builds |
-| `npm run lint` | 0 errors (3 older warnings) |
+| `npm run lint` | 0 errors (0 warnings after step 8) |
 | Seed on PostgreSQL with the real photo checks | **Not run yet** |
 | Pages in a browser | **Not checked yet**: use `tests/e2e_checklist.md` |
 
